@@ -94,21 +94,40 @@ function renderBook(){
   html += notesSection(b, notes);
   return html;
 }
-/* 筆記區：AI 分析 | 第一章 | 第二章 | ＋新增筆記 */
-function noteChapters(notes){
-  const order = [];
-  notes.slice().reverse().forEach(n => { const c = (n.chapter || "").trim() || "未分章"; if (!order.includes(c)) order.push(c); });
-  const num = c => { const m = /第?\s*([0-9０-９一二三四五六七八九十百零〇兩]+)\s*[章篇部卷回節講]/.exec(c); if (!m) return 1e9; const d = m[1].replace(/[０-９]/g, x => String.fromCharCode(x.charCodeAt(0) - 65248));
+/* 筆記區：［AI 分析 ▾］下拉選單 ＋新增筆記
+   章節 = 書的章節清單（可以先建好）＋筆記裡出現過的章節；標題選填，顯示成「第三章　標題」 */
+function chapNum(c){ const m = /第?\s*([0-9０-９一二三四五六七八九十百零〇兩]+)\s*[章篇部卷回節講]/.exec(c); if (!m) return 1e9; const d = m[1].replace(/[０-９]/g, x => String.fromCharCode(x.charCodeAt(0) - 65248));
     if (/^\d+$/.test(d)) return Number(d); const D = {零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9}; let t = 0, cur = 0;
-    for (const ch of d){ if (ch in D) cur = D[ch]; else if (ch === "十"){ t += (cur || 1) * 10; cur = 0; } else if (ch === "百"){ t += (cur || 1) * 100; cur = 0; } } return t + cur; };
-  return order.map((c, i) => [c, i]).sort((a, b) => (a[0] === "未分章") - (b[0] === "未分章") || num(a[0]) - num(b[0]) || a[1] - b[1]).map(x => x[0]);
+    for (const ch of d){ if (ch in D) cur = D[ch]; else if (ch === "十"){ t += (cur || 1) * 10; cur = 0; } else if (ch === "百"){ t += (cur || 1) * 100; cur = 0; } } return t + cur; }
+function noteChapters(notes, b){
+  const order = [];
+  ((b && b.chapters) || []).forEach(c => { if (c && c.name && !order.includes(c.name)) order.push(c.name); });
+  notes.slice().reverse().forEach(n => { const c = (n.chapter || "").trim() || "未分章"; if (!order.includes(c)) order.push(c); });
+  return order.map((c, i) => [c, i]).sort((a, b) => (a[0] === "未分章") - (b[0] === "未分章") || chapNum(a[0]) - chapNum(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
+function chapTitle(b, name){ const c = ((b && b.chapters) || []).find(x => x && x.name === name); return c && c.title ? c.title : ""; }
+function chapLabel(b, name){ const t = chapTitle(b, name); return esc(name) + (t ? '<span class="ch-title">' + esc(t) + "</span>" : ""); }
+/* 下一個章節名稱建議：最大的「第 N 章」+1 */
+function chapNext(b, notes){
+  const ns = noteChapters(notes, b).map(chapNum).filter(n => n < 1e9);
+  const n = ns.length ? Math.max(...ns) + 1 : 1;
+  const zh = n => { const D = "零一二三四五六七八九"; if (n < 10) return D[n]; if (n < 20) return "十" + (n % 10 ? D[n % 10] : ""); if (n < 100) return D[Math.floor(n / 10)] + "十" + (n % 10 ? D[n % 10] : ""); return String(n); };
+  return "第" + zh(n) + "章";
+}
+const NCHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 function notesSection(b, notes){
-  const chs = noteChapters(notes);
+  const chs = noteChapters(notes, b);
   const tabs = ["ai"].concat(chs);
-  if (!S.ntab || S.ntabBook !== b.id || !tabs.includes(S.ntab)){ S.ntab = b.analysis || !chs.length ? "ai" : chs[0]; S.ntabBook = b.id; }
-  let html = '<section class="card notes-box"><div class="ntabs-row"><div class="ntabs" role="tablist">' +
-    tabs.map(t => '<button role="tab" data-act="ntab" data-v="' + esc(t) + '" aria-pressed="' + (S.ntab === t) + '">' + (t === "ai" ? "AI 分析" : esc(t)) + "</button>").join("") + "</div>" +
+  if (!S.ntab || S.ntabBook !== b.id || !tabs.includes(S.ntab)){ S.ntab = b.analysis || !chs.length ? "ai" : chs[0]; S.ntabBook = b.id; S.ndrop = false; }
+  const cnt = c => notes.filter(n => ((n.chapter || "").trim() || "未分章") === c).length;
+  const lab = t => t === "ai" ? "AI 分析" : chapLabel(b, t);
+  let html = '<section class="card notes-box"><div class="ntabs-row"><div class="ndrop">' +
+    '<button class="ndrop-btn" data-act="ndrop" aria-haspopup="listbox" aria-expanded="' + !!S.ndrop + '"><span class="ndrop-cur">' + lab(S.ntab) + "</span>" + NCHEV + "</button>" +
+    (S.ndrop ? '<div class="ndrop-menu" role="listbox" aria-label="選擇章節">' +
+      tabs.map(t => '<div class="ndrop-item' + (S.ntab === t ? " on" : "") + '"><button role="option" aria-selected="' + (S.ntab === t) + '" data-act="ntab" data-v="' + esc(t) + '"><span class="ndrop-l">' + lab(t) + "</span>" +
+        (t === "ai" ? "" : '<span class="ndrop-n">' + cnt(t) + "</span>") + "</button>" +
+        (t === "ai" || t === "未分章" ? "" : '<button class="ndrop-ed" data-act="chap-edit" data-v="' + esc(t) + '" aria-label="編輯「' + esc(t) + '」">' + ICON.edit + "</button>") + "</div>").join("") +
+      '<button class="ndrop-add" data-act="chap-new">' + ICON.plus + "新增章節</button></div>" : "") + "</div>" +
     '<button class="hbtn" data-act="note-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8" stroke-linecap="round"/></svg>新增筆記</button></div>';
   if (S.ntab === "ai"){
     html += b.analysis ? analysisHTML(b.analysis) + '<button class="btn soft block" data-act="analyze" data-id="' + b.id + '">' + ICON.spark + "分析筆記（重新整理）</button>"
@@ -146,9 +165,28 @@ function noteSheet(n){
     (isNew ? '<button class="btn soft block" data-act="pick-photo">' + ICON.camera + "拍下畫線的那一頁（自動辨識文字）</button>" : "") +
     '<div class="field"><label for="n-quote">原文摘句</label><textarea class="input" id="n-quote" rows="4" placeholder="書裡的那段話">' + esc(n.quote || "") + "</textarea></div>" +
     '<div class="field"><label for="ned-t0">我的想法</label>' + nedHTML() + "</div>" +
-    '<div class="row"><div class="field grow"><label for="n-chapter">章節</label><input class="input" id="n-chapter" value="' + esc(n.chapter || "") + '" placeholder="第三章"></div>' +
+    '<div class="row"><div class="field grow"><label for="n-chapter">章節</label><input class="input" id="n-chapter" list="n-chapters" autocomplete="off" value="' + esc(n.chapter || "") + '" placeholder="第三章">' +
+    '<datalist id="n-chapters">' + (S.book ? noteChapters(S.book.notes, S.book.book).filter(c => c !== "未分章").map(c => '<option value="' + esc(c) + '">' + esc(chapTitle(S.book.book, c)) + "</option>").join("") : "") + "</datalist></div>" +
     '<div class="field" style="width:110px"><label for="n-page">頁碼</label><input class="input en" id="n-page" inputmode="numeric" value="' + esc(n.page || "") + '"></div></div>' +
     '<button class="btn block" data-act="note-save" data-id="' + (n.id || "") + '" data-source="' + esc(n.source || "typed") + '">儲存</button>');
 }
+
+/* 新增／編輯章節：名稱必填、標題選填；改名會連筆記一起改 */
+function chapSheet(c){
+  const isNew = !c.old;
+  const has = isNew ? 0 : S.book.notes.filter(n => (n.chapter || "").trim() === c.old).length;
+  openSheet("<h2>" + (isNew ? "新增章節" : "編輯章節") + "</h2>" +
+    '<div class="field"><label for="c-name">章節</label><input class="input" id="c-name" value="' + esc(c.name || "") + '" placeholder="第三章"></div>' +
+    '<div class="field"><label for="c-title">標題（選填）</label><input class="input" id="c-title" value="' + esc(c.title || "") + '" placeholder="例如：習慣的複利效應"></div>' +
+    (!isNew && has ? '<div class="tiny muted">改章節名稱的話，這一章的 ' + has + " 則筆記會一起改。</div>" : "") +
+    '<button class="btn block" data-act="chap-save" data-old="' + esc(c.old || "") + '">' + (isNew ? "新增" : "儲存") + "</button>" +
+    (!isNew && !has ? '<button class="btn ghost block danger-text" data-act="chap-del" data-v="' + esc(c.old) + '">' + ICON.trash + "刪除這個章節</button>" : ""));
+  setTimeout(() => { const i = $(isNew ? "#c-title" : "#c-name"); if (i){ i.focus(); i.select && i.select(); } }, 60);
+}
+/* 點選單外面就收起來 */
+document.addEventListener("click", e => {
+  if (S.ndrop && !(e.target.closest && e.target.closest(".ndrop"))){ S.ndrop = false; render(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.ndrop){ S.ndrop = false; render(); } });
 
 /* ---------- 朗讀 ---------- */

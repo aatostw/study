@@ -420,7 +420,22 @@ const ACT = {
     });
   },
   "eval-toggle": () => { closeSheet(); go(S.view, {type: "eval", id: S.book.book.id}); $("#main").scrollTop = 0; },
-  "ntab": el => { S.ntab = el.dataset.v; render(); },
+  "ntab": el => { S.ntab = el.dataset.v; S.ndrop = false; render(); },
+  "ndrop": () => { S.ndrop = !S.ndrop; render(); },
+  "chap-new": () => { S.ndrop = false; render(); chapSheet({name: chapNext(S.book.book, S.book.notes)}); },
+  "chap-edit": el => { const v = el.dataset.v; S.ndrop = false; render(); chapSheet({name: v, title: chapTitle(S.book.book, v), old: v}); },
+  "chap-save": el => {
+    const name = $("#c-name").value.trim(), title = $("#c-title").value.trim(), old = el.dataset.old;
+    if (!name) return toast("章節名稱要填");
+    act("chap", async () => {
+      await api("/books/" + S.sub.id + "/chapters", {json: {name, title, old}});
+      closeSheet(); S.ntab = name; await loadBook(); toast(old ? "改好了" : "新增好了");
+    });
+  },
+  "chap-del": async el => {
+    if (!(await confirmBox("刪除「" + el.dataset.v + "」？", "這一章沒有筆記，刪掉只是從選單拿掉。", "刪除", true))) return;
+    act("chapd", async () => { await api("/books/" + S.sub.id + "/chapters?name=" + encodeURIComponent(el.dataset.v), {method: "DELETE"}); closeSheet(); S.ntab = "ai"; await loadBook(); });
+  },
   "shelf-set": el => act("books", async () => {
     await api("/books/" + S.sub.id, {method: "PATCH", json: {shelf: el.dataset.v}});
     S.book.book.shelf = el.dataset.v; S.books = null; render(); toast("改成「" + SHELF[el.dataset.v] + "」");

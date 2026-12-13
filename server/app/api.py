@@ -275,6 +275,41 @@ async def book_edit(bid: int, request: Request):
     return {"ok": True}
 
 
+# ---------- 章節（下拉選單用；可以先建章節、標題選填） ----------
+
+def _chapters(bid):
+    return [c for c in (_book(bid).get("chapters") or []) if isinstance(c, dict) and c.get("name")]
+
+
+@app.post("/books/{bid}/chapters")
+async def chapter_save(bid: int, request: Request):
+    """新增或修改一個章節。old 有填就是修改：改名時這一章的筆記也一起改。"""
+    b = await body_json(request)
+    name, title, old = s(b.get("name"), 200), s(b.get("title"), 200), s(b.get("old"), 200)
+    if not name:
+        raise Bad("章節名稱要填")
+    chs = _chapters(bid)
+    if name != old and any(c["name"] == name for c in chs):
+        raise Bad("已經有「%s」了" % name)
+    if old:
+        if name != old:
+            db.run("UPDATE notes SET chapter = %s, updated_at = now() WHERE book_id = %s AND chapter = %s", (name, bid, old))
+        chs = [c for c in chs if c["name"] != old]
+    chs.append({"name": name, "title": title})
+    db.run("UPDATE books SET chapters = %s, updated_at = now() WHERE id = %s", (db.Jsonb(chs), bid))
+    return {"ok": True, "chapters": chs}
+
+
+@app.delete("/books/{bid}/chapters")
+def chapter_del(bid: int, name: str):
+    """刪掉章節：只能刪沒有筆記的章節（有筆記的請先把筆記移走或刪掉）"""
+    if db.one("SELECT 1 FROM notes WHERE book_id = %s AND chapter = %s LIMIT 1", (bid, name)):
+        raise Bad("這一章還有筆記，先把筆記移到別章或刪掉")
+    chs = [c for c in _chapters(bid) if c["name"] != name]
+    db.run("UPDATE books SET chapters = %s, updated_at = now() WHERE id = %s", (db.Jsonb(chs), bid))
+    return {"ok": True, "chapters": chs}
+
+
 @app.post("/books/{bid}/evaluate")
 def book_evaluate(bid: int):
     b = _book(bid)

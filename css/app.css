@@ -786,3 +786,26 @@ figure.nimg.ed{touch-action:manipulation;margin-top:26px;outline:1.5px dashed tr
 /* 外圍留邊：框是整張時四個角也看得到 */
 .crop-wrap{padding:12px;overflow:hidden;border-radius:8px;background:rgba(0,0,0,.04)}
 .crop-wrap .crop-stage{overflow:visible;border-radius:0}
+
+/* 書頁筆記：章節下拉選單 */
+.ndrop{position:relative;flex:1;min-width:0}
+.ndrop-btn{display:flex;align-items:center;gap:6px;max-width:100%;border:0;background:none;padding:8px 0 10px;font:inherit;font-size:17px;font-weight:800;color:var(--primary-text);border-bottom:3px solid var(--primary);margin-bottom:-1px;cursor:pointer}
+.ndrop-cur{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndrop-btn svg{width:18px;height:18px;flex:none;transition:transform .15s}
+.ndrop-btn[aria-expanded=true] svg{transform:rotate(180deg)}
+.ch-title{font-weight:500;color:var(--muted);margin-left:.6em}
+.ndrop-btn .ch-title{color:var(--primary-text);opacity:.75}
+.ndrop-menu{position:absolute;left:0;top:calc(100% + 6px);z-index:30;min-width:240px;max-width:min(420px,calc(100vw - 48px));max-height:min(60vh,420px);overflow:auto;background:var(--surface);border-radius:14px;box-shadow:0 10px 30px rgba(20,30,45,.18),0 0 0 1px var(--line);padding:6px}
+.ndrop-item{display:flex;align-items:center;border-radius:10px}
+.ndrop-item.on{background:var(--primary-soft)}
+.ndrop-item>button[role=option]{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:10px 12px;font:inherit;font-size:15.5px;color:var(--ink);text-align:left;cursor:pointer;border-radius:10px}
+.ndrop-item.on>button[role=option]{color:var(--primary-text);font-weight:700}
+.ndrop-item:not(.on):hover{background:var(--field)}
+.ndrop-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndrop-n{flex:none;font-size:12.5px;color:var(--muted);background:var(--field);border-radius:999px;padding:1px 8px;font-weight:600}
+.ndrop-ed{flex:none;width:34px;height:34px;margin-right:4px;border:0;background:none;color:var(--muted);border-radius:8px;display:grid;place-items:center;cursor:pointer}
+.ndrop-ed:hover{background:var(--surface);color:var(--primary-text)}
+.ndrop-ed svg{width:16px;height:16px}
+.ndrop-add{display:flex;align-items:center;gap:8px;width:100%;border:0;border-top:1px solid var(--line);margin-top:4px;background:none;padding:12px 12px 8px;font:inherit;font-size:15px;font-weight:700;color:var(--primary-text);cursor:pointer}
+.ndrop-add svg{width:16px;height:16px}
+.danger-text{color:var(--danger)!important}

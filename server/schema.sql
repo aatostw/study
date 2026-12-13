@@ -237,3 +237,7 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts int NOT NULL DEFAULT 0;
 
 -- 取消進行中的工作
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS cancel boolean NOT NULL DEFAULT false;
+
+-- 書的章節清單（可以先建好再記筆記）：[{"name": "第三章", "title": "選填的標題"}]
+-- 筆記的 chapter 欄位存的是 name；改名時一起改筆記
+ALTER TABLE books ADD COLUMN IF NOT EXISTS chapters jsonb NOT NULL DEFAULT '[]'::jsonb;
