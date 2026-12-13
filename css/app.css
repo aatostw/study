@@ -780,3 +780,9 @@ figure.nimg.ed{touch-action:manipulation;margin-top:26px;outline:1.5px dashed tr
 .ch.h-w{top:50%;left:0;transform:translate(-50%,-50%);cursor:ew-resize}
 .ch.h-e{top:50%;right:0;transform:translate(50%,-50%);cursor:ew-resize}
 .crop-acts{gap:10px}
+.crop-card>.row.between{flex-wrap:wrap;gap:2px 12px}
+.crop-card h3{white-space:nowrap}
+@media (max-width:520px){.crop-card{padding:14px 14px 16px;gap:12px}.crop-ov{padding:10px}}
+/* 外圍留邊：框是整張時四個角也看得到 */
+.crop-wrap{padding:12px;overflow:hidden;border-radius:8px;background:rgba(0,0,0,.04)}
+.crop-wrap .crop-stage{overflow:visible;border-radius:0}

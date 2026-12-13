@@ -430,6 +430,11 @@ OCR_PROMPT = ("這是一張書頁的照片。請把文字辨識出來：\n"
               "- 頁首、頁尾、頁碼不要。\n"
               "- 最後一行輸出：頁碼：<看得到的頁碼，看不到就留空>")
 
+OCR_CROP_PROMPT = ("這是從書頁照片裡圈選出來的一塊。請把這塊裡的文字全部辨識出來：\n"
+                   "- 忠於原文，不要翻譯、不要摘要、不要加註解；保留原本的分段。\n"
+                   "- 邊緣被切到、只剩半個字的行可以略過。\n"
+                   "- 最後一行輸出：頁碼：<看得到的頁碼，看不到就留空>")
+
 
 @app.post("/ocr")
 async def ocr(request: Request):
@@ -439,7 +444,9 @@ async def ocr(request: Request):
         raise Bad("請上傳照片")
     if len(data) > 15 * 1024 * 1024:
         raise Bad("照片太大")
-    text, used = ai.generate("ocr", OCR_PROMPT, images=[(mt, data)], max_tokens=4000)
+    # 手機上已經圈選過範圍：框裡的字全部要，不再只挑畫線的段落
+    prompt = OCR_CROP_PROMPT if request.query_params.get("crop") == "1" else OCR_PROMPT
+    text, used = ai.generate("ocr", prompt, images=[(mt, data)], max_tokens=4000)
     page = ""
     m = re.search(r"\n?\s*頁碼[:：]\s*(\S*)\s*$", text)
     if m:

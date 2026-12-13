@@ -674,21 +674,23 @@ document.addEventListener("change", async e => {
     } else coverDone(identifyCover(el.files[0]));
   }
   if (el.id === "pick-evid" && el.files[0]){
+    const pick = await ocrPick(el.files[0]);
+    if (!pick) return;
     const box = $("#evid-text"), prev = box ? box.value : "";
     S.busy.evid = true; evidenceSheet({user_evidence: prev});
     try {
-      const r = await api("/ocr", {method: "POST", body: await shrinkImage(el.files[0]), headers: {"Content-Type": "image/jpeg"}});
+      const r = await api("/ocr" + (pick.cropped ? "?crop=1" : ""), {method: "POST", body: pick.blob, headers: {"Content-Type": "image/jpeg"}});
       S.busy.evid = false;
       evidenceSheet({user_evidence: (prev ? prev + "\n\n" : "") + (r.text || "")});
       toast("辨識好了，可以再加一張");
     } catch (err) { S.busy.evid = false; evidenceSheet({user_evidence: prev}); toast(errMsg(err)); }
   }
   if (el.id === "pick-photo" && el.files[0]){
-    const f = el.files[0];
+    const pick = await ocrPick(el.files[0]);
+    if (!pick) return;
     S.busy.ocr = true; render();
     try {
-      const blob = await shrinkImage(f);
-      const r = await api("/ocr", {method: "POST", body: blob, headers: {"Content-Type": "image/jpeg"}});
+      const r = await api("/ocr" + (pick.cropped ? "?crop=1" : ""), {method: "POST", body: pick.blob, headers: {"Content-Type": "image/jpeg"}});
       noteSheet({quote: r.text, page: r.page, source: "photo"});
       toast("辨識好了，確認一下再存");
     } catch (err) { toast(errMsg(err)); }

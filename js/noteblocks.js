@@ -202,43 +202,49 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter"){ e.preventDefault(); cropOpen(Number(fig.dataset.i)); }
 });
 
-/* ---------- 裁剪視窗 ---------- */
-const CROP = {i: -1, r: null, drag: null};
-function cropOpen(i){
-  const b = S.ned && S.ned.blocks[i];
-  if (!b || b.t !== "img" || b.up || $("#crop-ov")) return;
-  CROP.i = i; CROP.r = b.c.slice();
-  const ov = document.createElement("div");
-  ov.className = "crop-ov"; ov.id = "crop-ov";
-  ov.innerHTML = '<div class="crop-card" role="dialog" aria-modal="true" aria-label="裁剪圖片"><div class="row between"><h3>裁剪圖片</h3><span class="tiny muted">拖曳角落調整裁剪範圍</span></div>' +
-    '<div class="crop-stage" style="aspect-ratio:' + b.nw + "/" + b.nh + ";width:min(100%,calc(62vh*" + (b.nw / b.nh).toFixed(4) + '))"><img src="' + esc(nimgSrc(b)) + '" alt="" draggable="false">' +
-    '<div class="crop-rect" id="crop-rect"><i class="g1"></i><i class="g2"></i>' +
-    ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map(h => '<span class="ch h-' + h + '" data-h="' + h + '"></span>').join("") + "</div></div>" +
-    '<div class="row crop-acts"><button class="btn soft" id="crop-full">整張</button><span class="grow"></span><button class="btn" id="crop-ok">確認</button><button class="btn soft" id="crop-no">取消</button></div></div>';
-  document.body.appendChild(ov);
-  cropDraw();
-  ov.addEventListener("pointerdown", cropDown);
-  ov.addEventListener("click", e => { if (e.target === ov) cropClose(); });
-  $("#crop-no").onclick = cropClose;
-  $("#crop-full").onclick = () => { CROP.r = FULL.slice(); cropDraw(); };
-  $("#crop-ok").onclick = () => {
-    const b2 = S.ned && S.ned.blocks[CROP.i];
-    if (b2){ b2.c = CROP.r.map(x => +x.toFixed(4)); nedRedraw(); nedChanged(); }
-    cropClose();
-  };
-  $("#crop-ok").focus();
+/* ---------- 裁剪／圈選視窗（筆記圖片裁剪、拍照辨識圈選範圍共用） ----------
+   cropUI({src, nw, nh, rect, title, hint, ok}) → Promise：按確認回傳 [x,y,w,h]（0～1），取消回傳 null
+   拖角落／四邊調整、拖中間移動、在框外按住拖曳可以直接畫一個新範圍 */
+const CROP = {r: null, drag: null, done: null};
+function cropUI(o){
+  cropClose();
+  return new Promise(resolve => {
+    CROP.r = (o.rect || FULL).slice(); CROP.done = resolve;
+    const ov = document.createElement("div");
+    ov.className = "crop-ov"; ov.id = "crop-ov";
+    ov.innerHTML = '<div class="crop-card" role="dialog" aria-modal="true" aria-label="' + esc(o.title) + '"><div class="row between"><h3>' + esc(o.title) + '</h3><span class="tiny muted">' + esc(o.hint || "拖曳角落調整範圍") + "</span></div>" +
+      '<div class="crop-wrap"><div class="crop-stage" style="aspect-ratio:' + o.nw + "/" + o.nh + ";width:min(100%,calc(62vh*" + (o.nw / o.nh).toFixed(4) + '))"><img src="' + esc(o.src) + '" alt="" draggable="false">' +
+      '<div class="crop-rect" id="crop-rect"><i class="g1"></i><i class="g2"></i>' +
+      ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map(h => '<span class="ch h-' + h + '" data-h="' + h + '"></span>').join("") + "</div></div></div>" +
+      '<div class="row crop-acts"><button class="btn soft" id="crop-full">整張</button><span class="grow"></span><button class="btn" id="crop-ok">' + esc(o.ok || "確認") + '</button><button class="btn soft" id="crop-no">取消</button></div></div>';
+    document.body.appendChild(ov);
+    cropDraw();
+    ov.addEventListener("pointerdown", cropDown);
+    ov.addEventListener("click", e => { if (e.target === ov) cropClose(); });
+    $("#crop-no").onclick = () => cropClose();
+    $("#crop-full").onclick = () => { CROP.r = FULL.slice(); cropDraw(); };
+    $("#crop-ok").onclick = () => cropClose(CROP.r.map(x => +x.toFixed(4)));
+    $("#crop-ok").focus();
+  });
 }
-function cropClose(){ const ov = $("#crop-ov"); if (ov) ov.remove(); CROP.drag = null; }
+function cropClose(result){
+  const ov = $("#crop-ov"); if (ov) ov.remove();
+  CROP.drag = null;
+  const done = CROP.done; CROP.done = null;
+  if (done) done(result || null);
+}
 function cropDraw(){
   const el = $("#crop-rect"), [x, y, w, h] = CROP.r;
   if (el) el.style.cssText = "left:" + x * 100 + "%;top:" + y * 100 + "%;width:" + w * 100 + "%;height:" + h * 100 + "%";
 }
 function cropDown(e){
-  const rect = e.target.closest(".crop-rect");
-  if (!rect) return;
+  const stage = e.target.closest(".crop-stage");
+  if (!stage) return;
   e.preventDefault();
-  const st = $(".crop-stage").getBoundingClientRect();
-  CROP.drag = {h: e.target.dataset.h || "move", x: e.clientX, y: e.clientY, r0: CROP.r.slice(), sw: st.width, sh: st.height};
+  const st = stage.getBoundingClientRect(), rect = e.target.closest(".crop-rect");
+  const isFull = CROP.r.every((x, i) => Math.abs(x - FULL[i]) < 1e-3);   // 框是整張時，按在框裡拖也是畫新範圍
+  CROP.drag = {h: e.target.dataset.h || (rect && !isFull ? "move" : "draw"), x: e.clientX, y: e.clientY, r0: CROP.r.slice(), sw: st.width, sh: st.height,
+               px: clamp((e.clientX - st.left) / st.width, 0, 1), py: clamp((e.clientY - st.top) / st.height, 0, 1)};
   try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
 }
 document.addEventListener("pointermove", e => {
@@ -246,7 +252,14 @@ document.addEventListener("pointermove", e => {
   if (!d) return;
   const dx = (e.clientX - d.x) / d.sw, dy = (e.clientY - d.y) / d.sh, MIN = .05;
   let [x, y, w, h] = d.r0, x2 = x + w, y2 = y + h;
-  if (d.h === "move"){
+  if (d.h === "draw"){
+    /* 在框外按住拖：從按下的點畫一個新框 */
+    const qx = clamp(d.px + dx, 0, 1), qy = clamp(d.py + dy, 0, 1);
+    if (Math.abs(qx - d.px) < .01 && Math.abs(qy - d.py) < .01) return;
+    x = Math.min(d.px, qx); y = Math.min(d.py, qy);
+    CROP.r = [x, y, Math.max(MIN, Math.abs(qx - d.px)), Math.max(MIN, Math.abs(qy - d.py))];
+    CROP.r[0] = Math.min(CROP.r[0], 1 - CROP.r[2]); CROP.r[1] = Math.min(CROP.r[1], 1 - CROP.r[3]);
+  } else if (d.h === "move"){
     x = clamp(x + dx, 0, 1 - w); y = clamp(y + dy, 0, 1 - h);
     CROP.r = [x, y, w, h];
   } else {
@@ -258,5 +271,43 @@ document.addEventListener("pointermove", e => {
   }
   cropDraw();
 });
-["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => { CROP.drag = null; }));
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => { if (CROP.drag) CROP.drag = null; }));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#crop-ov")){ e.stopImmediatePropagation(); cropClose(); } }, true);
+
+/* 筆記裡的圖片：雙擊裁剪 */
+async function cropOpen(i){
+  const b = S.ned && S.ned.blocks[i];
+  if (!b || b.t !== "img" || b.up || $("#crop-ov")) return;
+  const r = await cropUI({src: nimgSrc(b), nw: b.nw, nh: b.nh, rect: b.c, title: "裁剪圖片", hint: "拖曳角落調整裁剪範圍"});
+  if (!r || S.ned === null) return;
+  const b2 = S.ned.blocks[i];
+  if (b2 === b){ b.c = r; nedRedraw(); nedChanged(); }
+}
+
+/* 拍照辨識：先圈選要辨識的範圍，只把那一塊送去辨識。
+   回傳 {blob, cropped}；按取消回傳 null。瀏覽器讀不了的格式（例如部分 HEIC）就整張送 */
+async function ocrPick(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+    const r = await cropUI({src: url, nw: img.naturalWidth, nh: img.naturalHeight, rect: FULL, title: "圈選要辨識的範圍",
+                            hint: "拖曳角落調整，或直接畫一個新範圍", ok: "辨識這個範圍"});
+    if (!r) return null;
+    const full = r.every((x, i) => Math.abs(x - FULL[i]) < 1e-3);
+    if (full) return {blob: await shrinkImage(file), cropped: false};
+    const sx = Math.round(r[0] * img.naturalWidth), sy = Math.round(r[1] * img.naturalHeight);
+    const sw = Math.max(1, Math.round(r[2] * img.naturalWidth)), sh = Math.max(1, Math.round(r[3] * img.naturalHeight));
+    const k = Math.min(1, 2000 / Math.max(sw, sh));
+    const c = document.createElement("canvas");
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", .9));
+    return {blob, cropped: true};
+  } catch (err) {
+    return {blob: await shrinkImage(file), cropped: false};
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
